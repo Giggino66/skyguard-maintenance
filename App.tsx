@@ -1,4 +1,5 @@
 
+
 import React, { useState, useMemo } from 'react';
 import { HashRouter, Routes, Route, Link, useLocation } from 'react-router-dom';
 import { 
@@ -17,7 +18,8 @@ import {
   History,
   Box,
   Truck,
-  Trash2
+  Trash2,
+  Edit2
 } from 'lucide-react';
 import { INITIAL_AIRCRAFT, INITIAL_COMPONENTS } from './constants';
 import { MaintenanceType, Criticality } from './types';
@@ -44,7 +46,15 @@ function SidebarLink({ to, icon: Icon, label }) {
   );
 }
 
-function Modal({ isOpen, onClose, title, children }) {
+// Interface added to fix 'children' prop type error in .tsx file
+interface ModalProps {
+  isOpen: any;
+  onClose: any;
+  title: any;
+  children?: React.ReactNode;
+}
+
+function Modal({ isOpen, onClose, title, children }: ModalProps) {
   if (!isOpen) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
@@ -139,8 +149,9 @@ function Dashboard({ aircraft, predictions }) {
   );
 }
 
-function FleetView({ aircraft, onAddAircraft, onUpdateUsage }) {
-  const [selectedAc, setSelectedAc] = useState(null);
+function FleetView({ aircraft, onAddAircraft, onEditAircraft, onDeleteAircraft, onUpdateUsage }) {
+  const [selectedAcCounters, setSelectedAcCounters] = useState(null);
+  const [editingAc, setEditingAc] = useState(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   return (
@@ -165,13 +176,29 @@ function FleetView({ aircraft, onAddAircraft, onUpdateUsage }) {
               </div>
               <div className="flex flex-col gap-2">
                 <div className="px-3 py-1 bg-green-50 text-green-700 rounded-full text-xs font-bold uppercase tracking-wider text-center">Active</div>
-                <button 
-                  onClick={() => setSelectedAc(ac)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg text-xs font-bold hover:bg-blue-600 hover:text-white transition-all opacity-0 group-hover:opacity-100"
-                >
-                  <History size={14} />
-                  Update Usage
-                </button>
+                <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-all">
+                  <button 
+                    onClick={() => setSelectedAcCounters(ac)}
+                    className="p-1.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-600 hover:text-white transition-all"
+                    title="Update Counters"
+                  >
+                    <History size={16} />
+                  </button>
+                  <button 
+                    onClick={() => setEditingAc(ac)}
+                    className="p-1.5 bg-slate-100 text-slate-600 rounded-lg hover:bg-slate-200 transition-all"
+                    title="Edit Aircraft"
+                  >
+                    <Edit2 size={16} />
+                  </button>
+                  <button 
+                    onClick={() => onDeleteAircraft(ac.id)}
+                    className="p-1.5 bg-red-50 text-red-600 rounded-lg hover:bg-red-600 hover:text-white transition-all"
+                    title="Delete Aircraft"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
               </div>
             </div>
             <div className="grid grid-cols-3 gap-4 border-t border-slate-100 pt-6">
@@ -246,35 +273,73 @@ function FleetView({ aircraft, onAddAircraft, onUpdateUsage }) {
         </form>
       </Modal>
 
+      {/* Edit Aircraft Modal */}
+      <Modal isOpen={!!editingAc} onClose={() => setEditingAc(null)} title={`Edit Aircraft: ${editingAc?.registration}`}>
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          const fd = new FormData(e.currentTarget);
+          onEditAircraft(editingAc.id, {
+            registration: fd.get('reg'),
+            model: fd.get('model'),
+            avgMonthlyFH: Number(fd.get('avgFH')),
+            avgMonthlyCycles: Number(fd.get('avgC'))
+          });
+          setEditingAc(null);
+        }} className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Registration</label>
+              <input name="reg" defaultValue={editingAc?.registration} required className="w-full px-4 py-2 rounded-lg border border-slate-200" />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Model</label>
+              <input name="model" defaultValue={editingAc?.model} required className="w-full px-4 py-2 rounded-lg border border-slate-200" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Avg Monthly FH</label>
+              <input name="avgFH" type="number" defaultValue={editingAc?.avgMonthlyFH} className="w-full px-4 py-2 rounded-lg border border-slate-200" />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Avg Monthly Cycles</label>
+              <input name="avgC" type="number" defaultValue={editingAc?.avgMonthlyCycles} className="w-full px-4 py-2 rounded-lg border border-slate-200" />
+            </div>
+          </div>
+          <button type="submit" className="w-full bg-blue-600 text-white font-bold py-3 rounded-xl hover:bg-blue-700">Save Changes</button>
+        </form>
+      </Modal>
+
+      {/* Counters Update Modal */}
       <Modal 
-        isOpen={!!selectedAc} 
-        onClose={() => setSelectedAc(null)} 
-        title={`Update Counters: ${selectedAc?.registration || ''}`}
+        isOpen={!!selectedAcCounters} 
+        onClose={() => setSelectedAcCounters(null)} 
+        title={`Update Counters: ${selectedAcCounters?.registration || ''}`}
       >
         <form onSubmit={(e) => {
           e.preventDefault();
           const formData = new FormData(e.currentTarget);
-          if (selectedAc) {
+          if (selectedAcCounters) {
             onUpdateUsage(
-              selectedAc.id,
+              selectedAcCounters.id,
               Number(formData.get('fh')),
               Number(formData.get('oh')),
               Number(formData.get('cycles'))
             );
-            setSelectedAc(null);
+            setSelectedAcCounters(null);
           }
         }} className="space-y-4">
           <div className="space-y-1">
             <label className="text-xs font-bold text-slate-500 uppercase">Total Flight Hours</label>
-            <input name="fh" type="number" step="0.1" defaultValue={selectedAc?.totalFlightHours} required className="w-full px-4 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <input name="fh" type="number" step="0.1" defaultValue={selectedAcCounters?.totalFlightHours} required className="w-full px-4 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500" />
           </div>
           <div className="space-y-1">
             <label className="text-xs font-bold text-slate-500 uppercase">Total Operating Hours</label>
-            <input name="oh" type="number" step="0.1" defaultValue={selectedAc?.totalOperatingHours} required className="w-full px-4 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <input name="oh" type="number" step="0.1" defaultValue={selectedAcCounters?.totalOperatingHours} required className="w-full px-4 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500" />
           </div>
           <div className="space-y-1">
             <label className="text-xs font-bold text-slate-500 uppercase">Total Cycles</label>
-            <input name="cycles" type="number" defaultValue={selectedAc?.totalCycles} required className="w-full px-4 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <input name="cycles" type="number" defaultValue={selectedAcCounters?.totalCycles} required className="w-full px-4 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500" />
           </div>
           <button type="submit" className="w-full bg-blue-600 text-white font-bold py-3 rounded-xl hover:bg-blue-700 transition-colors shadow-lg shadow-blue-200">
             Save New Counters
@@ -382,6 +447,7 @@ export default function App() {
   const [components, setComponents] = useState(INITIAL_COMPONENTS);
   const [activeTaskModal, setActiveTaskModal] = useState(null);
   const [isAddComponentOpen, setIsAddComponentOpen] = useState(false);
+  const [editingComponent, setEditingComponent] = useState(null);
   const [groundUsageModal, setGroundUsageModal] = useState(null);
 
   const predictions = useMemo(() => {
@@ -394,6 +460,7 @@ export default function App() {
     return allPredictions;
   }, [aircraft, components]);
 
+  // Aircraft Handlers
   function addAircraft(data) {
     const newAc = {
       id: `ac-${Date.now()}`,
@@ -402,6 +469,27 @@ export default function App() {
     setAircraft(prev => [...prev, newAc]);
   }
 
+  function editAircraft(acId, data) {
+    setAircraft(prev => prev.map(ac => ac.id === acId ? { ...ac, ...data } : ac));
+  }
+
+  function deleteAircraft(acId) {
+    if (window.confirm("Eliminando il velivolo, tutti i componenti installati verranno spostati in magazzino. Procedere?")) {
+      setAircraft(prev => prev.filter(ac => ac.id !== acId));
+      setComponents(prev => prev.map(c => c.aircraftId === acId ? { ...c, aircraftId: null } : c));
+    }
+  }
+
+  function updateAircraftUsage(acId, fh, oh, cycles) {
+    setAircraft(prev => prev.map(ac => ac.id === acId ? {
+      ...ac,
+      totalFlightHours: fh,
+      totalOperatingHours: oh,
+      totalCycles: cycles
+    } : ac));
+  }
+
+  // Component Handlers
   function addComponent(data) {
     const newComp = {
       id: `cmp-${Date.now()}`,
@@ -413,19 +501,14 @@ export default function App() {
     setComponents(prev => [...prev, newComp]);
   }
 
+  function editComponent(compId, data) {
+    setComponents(prev => prev.map(c => c.id === compId ? { ...c, ...data } : c));
+  }
+
   function deleteComponent(compId) {
     if (window.confirm("Sei sicuro di voler eliminare questo componente? L'azione è irreversibile.")) {
       setComponents(prev => prev.filter(c => c.id !== compId));
     }
-  }
-
-  function updateAircraftUsage(acId, fh, oh, cycles) {
-    setAircraft(prev => prev.map(ac => ac.id === acId ? {
-      ...ac,
-      totalFlightHours: fh,
-      totalOperatingHours: oh,
-      totalCycles: cycles
-    } : ac));
   }
 
   function updateGroundUsage(compId, fh, oh, cycles) {
@@ -490,7 +573,7 @@ export default function App() {
               <div className="flex items-center gap-3 mb-2">
                 <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-xs font-bold">JD</div>
                 <div className="text-sm">
-                  <div className="font-medium">John Doe</div>
+                  <div className="font-medium">Admin</div>
                   <div className="text-slate-400 text-xs truncate">Maintenance Manager</div>
                 </div>
               </div>
@@ -502,7 +585,15 @@ export default function App() {
           <div className="max-w-7xl mx-auto">
             <Routes>
               <Route path="/" element={<Dashboard aircraft={aircraft} predictions={predictions} />} />
-              <Route path="/fleet" element={<FleetView aircraft={aircraft} onAddAircraft={addAircraft} onUpdateUsage={updateAircraftUsage} />} />
+              <Route path="/fleet" element={
+                <FleetView 
+                  aircraft={aircraft} 
+                  onAddAircraft={addAircraft} 
+                  onEditAircraft={editAircraft} 
+                  onDeleteAircraft={deleteAircraft} 
+                  onUpdateUsage={updateAircraftUsage} 
+                />
+              } />
               <Route path="/reports" element={<ReportsView predictions={predictions} components={components} />} />
               <Route path="/components" element={
                 <div className="space-y-6">
@@ -586,22 +677,31 @@ export default function App() {
                                       )}
                                     </td>
                                     <td className="px-6 py-4">
-                                      <div className="flex items-center gap-2">
+                                      <div className="flex items-center gap-1">
                                         <button 
                                           onClick={() => setActiveTaskModal({ component: c, req })}
-                                          className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
+                                          className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
                                           title="Record Maintenance Task"
                                         >
-                                          <CheckCircle2 size={18} />
+                                          <CheckCircle2 size={16} />
                                         </button>
                                         {reqIndex === 0 && (
-                                          <button 
-                                            onClick={() => deleteComponent(c.id)}
-                                            className="p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all opacity-0 group-hover:opacity-100"
-                                            title="Elimina Componente"
-                                          >
-                                            <Trash2 size={18} />
-                                          </button>
+                                          <>
+                                            <button 
+                                              onClick={() => setEditingComponent(c)}
+                                              className="p-1.5 text-slate-500 hover:text-slate-700 hover:bg-slate-50 rounded-lg transition-all"
+                                              title="Modifica Componente"
+                                            >
+                                              <Edit2 size={16} />
+                                            </button>
+                                            <button 
+                                              onClick={() => deleteComponent(c.id)}
+                                              className="p-1.5 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all opacity-0 group-hover:opacity-100"
+                                              title="Elimina Componente"
+                                            >
+                                              <Trash2 size={16} />
+                                            </button>
+                                          </>
                                         )}
                                       </div>
                                     </td>
@@ -616,7 +716,7 @@ export default function App() {
                   </div>
                 </div>
               } />
-              <Route path="*" element={<div className="text-center py-12"><h2 className="text-xl text-slate-400">Advanced settings coming soon</h2></div>} />
+              <Route path="*" element={<div className="text-center py-12"><h2 className="text-xl text-slate-400">Settings Coming Soon</h2></div>} />
             </Routes>
           </div>
         </main>
@@ -671,7 +771,6 @@ export default function App() {
               </select>
             </div>
           </div>
-
           <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-3">
             <h4 className="text-xs font-bold text-slate-900 uppercase">Primary Requirement</h4>
             <div className="grid grid-cols-2 gap-3">
@@ -706,15 +805,64 @@ export default function App() {
               </div>
             </div>
           </div>
-          
           <div className="grid grid-cols-2 gap-4">
              <div>
               <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Lead Time (Days)</label>
               <input name="leadTime" type="number" defaultValue="7" className="w-full px-4 py-2 rounded-lg border border-slate-200" />
             </div>
           </div>
-
           <button type="submit" className="w-full bg-blue-600 text-white font-bold py-3 rounded-xl hover:bg-blue-700">Complete Registration</button>
+        </form>
+      </Modal>
+
+      {/* Edit Component Modal */}
+      <Modal isOpen={!!editingComponent} onClose={() => setEditingComponent(null)} title={`Edit Component: ${editingComponent?.name}`}>
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          const fd = new FormData(e.currentTarget);
+          editComponent(editingComponent.id, {
+            name: fd.get('name'),
+            serialNumber: fd.get('sn'),
+            aircraftId: fd.get('acId') === 'ground' ? null : fd.get('acId'),
+            criticality: fd.get('criticality'),
+            leadTimeDays: Number(fd.get('leadTime'))
+          });
+          setEditingComponent(null);
+        }} className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Component Name</label>
+              <input name="name" defaultValue={editingComponent?.name} required className="w-full px-4 py-2 rounded-lg border border-slate-200" />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Serial Number</label>
+              <input name="sn" defaultValue={editingComponent?.serialNumber} required className="w-full px-4 py-2 rounded-lg border border-slate-200" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Assignment</label>
+              <select name="acId" defaultValue={editingComponent?.aircraftId || 'ground'} className="w-full px-4 py-2 rounded-lg border border-slate-200">
+                <option value="ground">Ground Inventory (Storage)</option>
+                {aircraft.map(ac => <option key={ac.id} value={ac.id}>{ac.registration}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Criticality</label>
+              <select name="criticality" defaultValue={editingComponent?.criticality} className="w-full px-4 py-2 rounded-lg border border-slate-200">
+                <option value={Criticality.HIGH}>High</option>
+                <option value={Criticality.MEDIUM}>Medium</option>
+                <option value={Criticality.LOW}>Low</option>
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+             <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Lead Time (Days)</label>
+              <input name="leadTime" type="number" defaultValue={editingComponent?.leadTimeDays} className="w-full px-4 py-2 rounded-lg border border-slate-200" />
+            </div>
+          </div>
+          <button type="submit" className="w-full bg-blue-600 text-white font-bold py-3 rounded-xl hover:bg-blue-700">Update Record</button>
         </form>
       </Modal>
 
@@ -789,6 +937,6 @@ export default function App() {
           </button>
         </form>
       </Modal>
-    </div>
+    </HashRouter>
   );
 }
